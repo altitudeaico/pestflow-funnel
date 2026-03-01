@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PestFlow Funnel — The Monopoly Machine</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Inter', system-ui, -apple-system, sans-serif; background: #0A0A14; color: #E0E0E0; }
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap');
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.9/babel.min.js"></script>
+<script type="text/babel">
+const { useState } = React;
+
+const STAGES = [
+  {
+    id: "email",
+    label: "COLD EMAIL",
+    icon: "\u{1F4E7}",
+    color: "#C9A84C",
+    description: "Prospect receives cold email in their inbox",
+    details: {
+      what: "3-5 email sequence over 10-14 days. Each email is short, personal, pain-focused. No selling in email 1 — just trigger curiosity.",
+      example: `Subject: Quick question about [Company Name]
+
+Hi [First Name],
+
+Do you know how many past customers forgot to rebook their last treatment?
+
+For most pest control operators, it's 15-25% of their customer base — silently walking away every year.
+
+We built a tool that catches them before they disappear. Takes 5 minutes to set up.
+
+Worth a look? → [link]
+
+— James, PestFlow`,
+      tools: "Instantly.ai ($97/mo) + 10 pre-warmed mailboxes + NeverBounce verification",
+      builds: ["Email sequence (3-5 emails)", "Sending domain setup", "Contact list verified & uploaded"],
+      metrics: "Open rate: 40-60% | Reply rate: 3-8% | Click rate: 2-5%",
+      volume: "11,000 contacts → ~600 emails/day → all sent in ~18 days"
+    }
+  },
+  {
+    id: "click",
+    label: "CLICK / REPLY",
+    icon: "\u{1F446}",
+    color: "#4A90D9",
+    description: "Prospect clicks link or replies to email",
+    details: {
+      what: "Two paths: (1) Click the link → goes to landing page. (2) Reply to email → you respond personally or with a templated follow-up. Both paths lead to the landing page.",
+      example: `Reply handling: Set up Instantly.ai unified inbox. Template responses ready for common questions: 'How does it work?', 'What does it cost?', 'Does it work with my system?'`,
+      tools: "Instantly.ai unified inbox (included in plan)",
+      builds: ["Reply templates (5-8 common responses)", "Auto-forward replies to your email"],
+      metrics: "2-5% of 11,000 = 220-550 clicks/replies",
+      volume: "~20-40 clicks/replies per day during active sending"
+    }
+  },
+  {
+    id: "landing",
+    label: "LANDING PAGE",
+    icon: "\u{1F5A5}\uFE0F",
+    color: "#E8644C",
+    description: "Prospect lands on pestflow.com",
+    details: {
+      what: "Single page. Hero section with clear value prop. Problem/solution. Social proof. Pricing. CTA button that goes to Stripe checkout. No signup forms, no demos, no 'book a call'. Direct to payment.",
+      example: `Hero: 'Stop losing customers to silence.'
+Subhead: 'PestFlow reminds your customers to rebook — automatically. From $29/month.'
+
+Sections: Problem → Solution → How it works (3 steps) → Pricing → Lifetime deal banner → CTA`,
+      tools: "Vercel (free hosting) or simple HTML on any host. Domain: pestflow.com",
+      builds: ["Landing page (HTML/React — single page)", "Stripe checkout integration", "Lifetime deal banner ($199 one-time)"],
+      metrics: "Landing page conversion: 5-15% of visitors sign up/pay",
+      volume: "220-550 visitors → 11-82 signups"
+    }
+  },
+  {
+    id: "pricing",
+    label: "PRICING DECISION",
+    icon: "\u{1F4B0}",
+    color: "#C9A84C",
+    description: "Prospect chooses a plan or lifetime deal",
+    details: {
+      what: "Three options presented simultaneously. The lifetime deal creates urgency ('Only 47 of 50 spots left'). The done-for-you setup removes friction. Standard plans for self-serve users.",
+      example: `Option A: Lifetime Deal — $199 one-time (first 50 customers only)
+Option B: Done-for-you setup — $149 one-time + $29/mo plan
+Option C: Self-serve — $29/$79/$149 per month
+
+All go to Stripe checkout. No free trial. No demo. Pay and get access.`,
+      tools: "Stripe Checkout (hosted payment page — zero code needed for basic setup)",
+      builds: ["Stripe account setup", "3 subscription products ($29/$79/$149)", "1 one-time product ($199 lifetime)", "1 one-time product ($149 setup fee)", "Checkout success page"],
+      metrics: "Expected split: 60% lifetime deals, 25% with setup, 15% self-serve",
+      volume: "If 40 people pay: ~$6,000-8,000 in first 30 days"
+    }
+  },
+  {
+    id: "payment",
+    label: "PAYMENT",
+    icon: "\u{1F4B3}",
+    color: "#4CAF50",
+    description: "Money hits your Stripe account",
+    details: {
+      what: "Stripe processes payment. Customer receives confirmation email with login credentials or next steps. For lifetime deals and setup fees, this is immediate cash. For subscriptions, recurring billing starts.",
+      example: `Stripe webhook → triggers welcome email via SendGrid → includes login link + getting started guide. For done-for-you: triggers internal notification to begin setup within 24 hours.`,
+      tools: "Stripe + SendGrid (transactional email, free tier = 100 emails/day)",
+      builds: ["Stripe webhook handler", "Welcome email template", "Getting started guide (PDF or email)", "Internal notification for done-for-you orders"],
+      metrics: "Payment success rate: 95%+",
+      volume: "Cash collected: $4,000-10,000 in month 1"
+    }
+  },
+  {
+    id: "onboard",
+    label: "ONBOARDING",
+    icon: "\u{1F680}",
+    color: "#9C27B0",
+    description: "Customer gets set up and starts using PestFlow",
+    details: {
+      what: "Two paths: Self-serve users get a simple wizard (import customer list → set reminder frequency → connect phone number). Done-for-you users get a VA or you doing the setup manually (15-20 min per customer).",
+      example: `Self-serve: Login → Upload CSV of past customers → Set 'remind every 3 months' → Confirm phone number → Done. First reminders go out automatically.
+
+Done-for-you: Customer emails their messy spreadsheet. VA imports it, configures reminders, tests SMS delivery. Customer gets 'You're live!' email within 24 hours.`,
+      tools: "PestFlow app (the product itself) + Twilio (SMS) + VA ($3/hr for DFY setups)",
+      builds: ["PestFlow MVP: customer import, reminder engine, SMS sending", "Onboarding wizard UI", "CSV import parser", "Twilio SMS integration", "A2P 10DLC registration"],
+      metrics: "Time to value: <24 hours for DFY, <10 minutes for self-serve",
+      volume: "VA cost for 20 DFY setups: ~$120 total (20 x 2hrs x $3/hr)"
+    }
+  },
+  {
+    id: "value",
+    label: "VALUE DELIVERY",
+    icon: "\u{1F4CA}",
+    color: "#E8644C",
+    description: "PestFlow sends reminders, books jobs, proves ROI",
+    details: {
+      what: "The product runs automatically. AI-powered reminders go out based on service frequency. Customers rebook. Every Friday, the business owner gets a value digest email: 'PestFlow recovered $2,400 in forgotten jobs this month.'",
+      example: `Automated text to homeowner: 'Hi Sarah, it's been 3 months since your last pest treatment at 123 Oak St. Bug season is starting — want us to schedule your next visit? Reply YES to book.'
+
+Weekly digest to operator: 'This week: 12 reminders sent, 8 opened, 4 rebooked. Revenue recovered: $600'`,
+      tools: "Twilio (SMS) + Claude API (AI personalization) + SendGrid (digest emails)",
+      builds: ["Reminder scheduling engine", "AI text generation (Claude API)", "SMS send/receive via Twilio", "Weekly value digest email", "Customer response tracking"],
+      metrics: "Reminder → rebook rate: 20-40%. Monthly recovered revenue per customer: $500-2,000",
+      volume: "This is what prevents churn and drives upsells"
+    }
+  },
+  {
+    id: "retain",
+    label: "RETAIN & UPSELL",
+    icon: "\u{1F4C8}",
+    color: "#4A90D9",
+    description: "Customer stays, upgrades, refers others",
+    details: {
+      what: "The weekly value digest makes cancelling feel like throwing money away. Starter ($29) users who import >100 customers hit the limit and upgrade to Growth ($79). Multi-location operators upgrade to Pro ($149). Happy customers refer peers.",
+      example: `Upgrade trigger email: 'You've hit 100 customers on your Starter plan! 23 of them have reminders paused. Upgrade to Growth ($79/mo) to unlock unlimited customers and never miss a rebooking.'`,
+      tools: "Stripe (plan upgrades) + SendGrid (upgrade prompts)",
+      builds: ["Usage tracking & tier limits", "Upgrade prompt emails", "Referral program (simple: 'Get 1 month free for each referral')"],
+      metrics: "Monthly churn target: <5%. Upgrade rate: 30% to Growth, 10% to Pro. ARPU: $52/mo",
+      volume: "200 customers x $52 ARPU = $10,400 MRR from pest control alone"
+    }
+  }
+];
+
+function Section({ title, color, children }) {
+  return (
+    <div style={{ marginBottom: "16px" }}>
+      <div style={{ fontSize: "11px", fontWeight: 700, color, letterSpacing: "0.5px", marginBottom: "6px" }}>
+        {title.toUpperCase()}
+      </div>
+      <div style={{ fontSize: "13px", lineHeight: 1.6, color: "#CCC" }}>{children}</div>
+    </div>
+  );
+}
+
+function App() {
+  const [selected, setSelected] = useState(null);
+  const [view, setView] = useState("funnel");
+
+  const selectedStage = STAGES.find(s => s.id === selected);
+  const allBuilds = STAGES.flatMap(s =>
+    s.details.builds.map(b => ({ task: b, stage: s.label, stageId: s.id, color: s.color }))
+  );
+
+  const sty = {
+    wrap: { padding: "24px", minHeight: "100vh" },
+    header: { textAlign: "center", marginBottom: "32px" },
+    title: { fontSize: "28px", fontWeight: 800, letterSpacing: "-0.5px", background: "linear-gradient(135deg, #C9A84C, #E8D5A0)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", margin: 0 },
+    sub: { color: "#888", fontSize: "14px", marginTop: "4px" },
+    toggleWrap: { display: "flex", gap: "8px", justifyContent: "center", marginBottom: "24px", flexWrap: "wrap" },
+    main: { display: "flex", gap: "20px", maxWidth: "1200px", margin: "0 auto", flexWrap: "wrap" },
+    sidebar: { flex: "0 0 340px", minWidth: "300px" },
+    detail: { flex: 1, minWidth: "300px" },
+    card: { maxWidth: "900px", margin: "0 auto" },
+  };
+
+  const toggleBtn = (id, label) => ({
+    padding: "8px 20px", borderRadius: "8px", border: "1px solid",
+    borderColor: view === id ? "#C9A84C" : "#333",
+    background: view === id ? "rgba(201,168,76,0.15)" : "transparent",
+    color: view === id ? "#C9A84C" : "#888",
+    cursor: "pointer", fontSize: "13px", fontWeight: 600, transition: "all 0.2s"
+  });
+
+  return (
+    <div style={sty.wrap}>
+      <div style={sty.header}>
+        <h1 style={sty.title}>THE PESTFLOW FUNNEL</h1>
+        <p style={sty.sub}>Cold email → Money in bank. Every step mapped.</p>
+      </div>
+
+      <div style={sty.toggleWrap}>
+        {[["funnel","Funnel View"],["builds","What To Build"],["numbers","Unit Economics"]].map(([id,label]) => (
+          <button key={id} onClick={() => { setView(id); setSelected(null); }} style={toggleBtn(id,label)}>{label}</button>
+        ))}
+      </div>
+
+      {view === "funnel" && (
+        <div style={sty.main}>
+          <div style={sty.sidebar}>
+            {STAGES.map((stage, i) => (
+              <div key={stage.id}>
+                <div onClick={() => setSelected(selected === stage.id ? null : stage.id)}
+                  style={{
+                    padding: "14px 16px", borderRadius: "10px", cursor: "pointer",
+                    border: `2px solid ${selected === stage.id ? stage.color : "#1E1E2E"}`,
+                    background: selected === stage.id ? `${stage.color}15` : "#12121E",
+                    transition: "all 0.2s", marginBottom: "4px",
+                  }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+                    <span style={{ fontSize: "22px" }}>{stage.icon}</span>
+                    <div>
+                      <div style={{ fontSize: "12px", fontWeight: 700, color: stage.color, letterSpacing: "0.5px" }}>STEP {i + 1}</div>
+                      <div style={{ fontSize: "15px", fontWeight: 700, color: "#FFF" }}>{stage.label}</div>
+                      <div style={{ fontSize: "12px", color: "#999", marginTop: "2px" }}>{stage.description}</div>
+                    </div>
+                  </div>
+                </div>
+                {i < STAGES.length - 1 && <div style={{ textAlign: "center", color: "#333", fontSize: "18px", lineHeight: "20px" }}>{"\u2193"}</div>}
+              </div>
+            ))}
+          </div>
+          <div style={sty.detail}>
+            {selectedStage ? (
+              <div style={{ background: "#12121E", borderRadius: "12px", padding: "24px", border: `1px solid ${selectedStage.color}33` }}>
+                <h2 style={{ color: selectedStage.color, fontSize: "20px", fontWeight: 700, margin: "0 0 16px 0" }}>
+                  {selectedStage.icon} {selectedStage.label}
+                </h2>
+                <Section title="What happens" color={selectedStage.color}>
+                  <p style={{ whiteSpace: "pre-wrap", lineHeight: 1.6 }}>{selectedStage.details.what}</p>
+                </Section>
+                <Section title="Example" color={selectedStage.color}>
+                  <pre style={{ background: "#0A0A14", padding: "12px", borderRadius: "8px", fontSize: "12px", lineHeight: 1.5, overflowX: "auto", whiteSpace: "pre-wrap", color: "#CCC", border: "1px solid #222" }}>{selectedStage.details.example}</pre>
+                </Section>
+                <Section title="Tools needed" color={selectedStage.color}>
+                  <p>{selectedStage.details.tools}</p>
+                </Section>
+                <Section title="What needs to be built" color={selectedStage.color}>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                    {selectedStage.details.builds.map((b, i) => (
+                      <span key={i} style={{ padding: "4px 10px", borderRadius: "6px", fontSize: "12px", background: `${selectedStage.color}20`, color: selectedStage.color, border: `1px solid ${selectedStage.color}40`, fontWeight: 600 }}>{b}</span>
+                    ))}
+                  </div>
+                </Section>
+                <Section title="Key metrics" color={selectedStage.color}>
+                  <p style={{ fontFamily: "monospace", fontSize: "13px" }}>{selectedStage.details.metrics}</p>
+                </Section>
+                <Section title="Volume" color={selectedStage.color}>
+                  <p style={{ fontWeight: 600 }}>{selectedStage.details.volume}</p>
+                </Section>
+              </div>
+            ) : (
+              <div style={{ background: "#12121E", borderRadius: "12px", padding: "40px", textAlign: "center", border: "1px solid #1E1E2E" }}>
+                <p style={{ color: "#666", fontSize: "15px" }}>{"\u2190"} Click a step to see the details</p>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {view === "builds" && (
+        <div style={sty.card}>
+          <div style={{ background: "#12121E", borderRadius: "12px", padding: "24px", border: "1px solid #1E1E2E" }}>
+            <h2 style={{ color: "#C9A84C", fontSize: "20px", margin: "0 0 8px 0" }}>Everything That Needs To Be Built</h2>
+            <p style={{ color: "#888", fontSize: "13px", marginBottom: "20px" }}>{allBuilds.length} items total. Ordered by funnel stage.</p>
+            {STAGES.map(stage => (
+              <div key={stage.id} style={{ marginBottom: "20px" }}>
+                <div style={{ fontSize: "13px", fontWeight: 700, color: stage.color, marginBottom: "8px", letterSpacing: "0.5px" }}>
+                  {stage.icon} {stage.label}
+                </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: "4px", paddingLeft: "8px" }}>
+                  {stage.details.builds.map((b, i) => (
+                    <div key={i} style={{ display: "flex", alignItems: "center", gap: "8px", padding: "6px 10px", borderRadius: "6px", background: "#0A0A14", fontSize: "13px", border: "1px solid #1A1A2E" }}>
+                      <span style={{ color: "#555" }}>{"\u25CB"}</span>
+                      <span>{b}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {view === "numbers" && (
+        <div style={sty.card}>
+          <div style={{ background: "#12121E", borderRadius: "12px", padding: "24px", border: "1px solid #1E1E2E" }}>
+            <h2 style={{ color: "#C9A84C", fontSize: "20px", margin: "0 0 20px 0" }}>Unit Economics — Pest Control Vertical</h2>
+            {[
+              { label: "Contacts in list", value: "11,041", sub: "Current master list" },
+              { label: "Emails verified & sendable", value: "~8,000", sub: "After NeverBounce (est. 70-80% valid)" },
+              { label: "Open rate", value: "45%", sub: "3,600 opens" },
+              { label: "Click / reply rate", value: "3%", sub: "240 clicks + replies" },
+              { label: "Landing page visitors", value: "~240", sub: "From clicks" },
+              { label: "Payment conversion", value: "10%", sub: "24 paying customers" },
+              { label: "", value: "", sub: "", divider: true },
+              { label: "Revenue breakdown (conservative)", value: "", sub: "", header: true },
+              { label: "Lifetime deals (60%)", value: "14 x $199", sub: "= $2,786", highlight: true },
+              { label: "DFY setup fees (25%)", value: "6 x $149", sub: "= $894", highlight: true },
+              { label: "Monthly subs (15%)", value: "4 x $52 avg", sub: "= $208/mo MRR", highlight: true },
+              { label: "", value: "", sub: "", divider: true },
+              { label: "MONTH 1 CASH", value: "$3,888", sub: "One-time + first month MRR", big: true },
+              { label: "Monthly costs", value: "$347-502", sub: "All infrastructure", red: true },
+              { label: "NET PROFIT MONTH 1", value: "$3,386+", sub: "From pest control alone", big: true },
+              { label: "", value: "", sub: "", divider: true },
+              { label: "x 5 VERTICALS", value: "$16,000-20,000", sub: "Month 1 across all verticals (staggered launch)", big: true },
+            ].map((row, i) => {
+              if (row.divider) return <div key={i} style={{ borderTop: "1px solid #222", margin: "12px 0" }} />;
+              if (row.header) return <div key={i} style={{ color: "#C9A84C", fontWeight: 700, fontSize: "14px", marginTop: "8px" }}>{row.label}</div>;
+              return (
+                <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 12px", borderRadius: "6px", background: row.big ? "rgba(201,168,76,0.1)" : row.highlight ? "rgba(74,144,217,0.05)" : "transparent", marginBottom: "2px" }}>
+                  <span style={{ color: row.big ? "#FFF" : "#AAA", fontSize: row.big ? "15px" : "13px", fontWeight: row.big ? 700 : 400 }}>{row.label}</span>
+                  <div style={{ textAlign: "right" }}>
+                    <span style={{ color: row.big ? "#C9A84C" : row.red ? "#E8644C" : "#FFF", fontSize: row.big ? "18px" : "14px", fontWeight: 700 }}>{row.value}</span>
+                    {row.sub && <div style={{ color: "#666", fontSize: "11px" }}>{row.sub}</div>}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+ReactDOM.render(<App />, document.getElementById("root"));
+</script>
+</body>
+</html>
